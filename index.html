@@ -268,31 +268,29 @@ function finishOrderSuccess(data,r,waUrl){
 }
 let pendingOrderNonce='';
 let pendingOrderData=null;
-let pendingWhatsAppWindow=null;
 window.addEventListener('message',function(event){
   const frame=document.getElementById('mcOrderTransport');
   if(!frame || event.source!==frame.contentWindow || !event.data || event.data.channel!=='MC_BURGERS_ORDER' || event.data.nonce!==pendingOrderNonce)return;
   const response=event.data;
   if(!response.ok){
-    if(pendingWhatsAppWindow&&!pendingWhatsAppWindow.closed)pendingWhatsAppWindow.close();
     $('sendOrder').disabled=false;$('sendOrder').textContent='ENVIAR PEDIDO';
     showMessage(response.error||'No se pudo registrar el pedido. Intentá nuevamente.',true);
-    pendingOrderNonce='';pendingOrderData=null;pendingWhatsAppWindow=null;return;
+    pendingOrderNonce='';pendingOrderData=null;return;
   }
   const result=response.result;
   const message=buildWhatsAppOrderMessage(pendingOrderData,result);
   const waUrl='https://wa.me/595994574465?text='+encodeURIComponent(message);
-  if(pendingWhatsAppWindow&&!pendingWhatsAppWindow.closed){pendingWhatsAppWindow.location.href=waUrl;}
   finishOrderSuccess(pendingOrderData,result,waUrl);
-  pendingOrderNonce='';pendingOrderData=null;pendingWhatsAppWindow=null;
+  pendingOrderNonce='';pendingOrderData=null;
+  // Navegación en la misma pestaña: evita abrir about:blank y no depende de permisos de pop-up.
+  window.location.assign(waUrl);
 });
 function sendOrder(){
  if(!CART.length){showMessage('Agregá al menos un producto antes de enviar.',true);return;}
  const data={items:CART.map(x=>({...x})),customer:$('customer').value.trim(),whatsapp:$('whatsapp').value.trim(),type:$('type').value,location:'',reference:'',paymentMethod:$('paymentMethod').value,notes:$('notes').value.trim()};
  if(!data.customer||!data.whatsapp){showMessage('Completá tu nombre y WhatsApp.',true);return;}
  if(pendingOrderNonce){showMessage('Tu pedido ya se está enviando. Esperá un momento.',true);return;}
- // Open synchronously from the tap so mobile browsers do not block WhatsApp.
- pendingWhatsAppWindow=window.open('about:blank','_blank');
+ // El pedido se guarda primero; al recibir confirmación se navega a WhatsApp en esta misma pestaña.
  $('sendOrder').disabled=true;$('sendOrder').textContent='ENVIANDO...';
  pendingOrderNonce='mc_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2);
  pendingOrderData=data;
@@ -300,7 +298,7 @@ function sendOrder(){
  const payload=document.createElement('input');payload.type='hidden';payload.name='payload';payload.value=JSON.stringify({data:data,nonce:pendingOrderNonce});form.appendChild(payload);
  document.body.appendChild(form);form.submit();form.remove();
  // Avoid a permanently disabled button if the remote endpoint never responds.
- setTimeout(function(){if(pendingOrderNonce){if(pendingWhatsAppWindow&&!pendingWhatsAppWindow.closed)pendingWhatsAppWindow.close();$('sendOrder').disabled=false;$('sendOrder').textContent='ENVIAR PEDIDO';showMessage('No recibimos respuesta del servidor. Revisá tu conexión e intentá nuevamente.',true);pendingOrderNonce='';pendingOrderData=null;pendingWhatsAppWindow=null;}},30000);
+ setTimeout(function(){if(pendingOrderNonce){$('sendOrder').disabled=false;$('sendOrder').textContent='ENVIAR PEDIDO';showMessage('No recibimos respuesta del servidor. Revisá tu conexión e intentá nuevamente.',true);pendingOrderNonce='';pendingOrderData=null;}},30000);
 }
 const MC_API_URL='https://script.google.com/macros/s/AKfycbwAeDMhTHaiPWBKWeIeWmh0D9-FAKhvoDrsZ8rP5HPldMW5GcKhPMtWCIReblSnHoh94A/exec';
 function init(){
