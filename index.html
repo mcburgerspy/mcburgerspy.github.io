@@ -144,7 +144,7 @@ function hideMessage(){if(messageTimer)clearTimeout(messageTimer);messageTimer=n
 function priceOf(item){
  if(item.comboType==='55000')return 55000;if(item.comboType==='70000')return 70000;
  const p=DATA.products.find(x=>x.id===item.id); if(!p)return 0;
- if(item.pizzaHalf){const a=DATA.products.find(x=>x.id===item.flavor1Id),b=DATA.products.find(x=>x.id===item.flavor2Id);if(!a||!b)return 0;return Math.ceil(((a.price+b.price)/2+5000+(item.edge?10000:0))/1000)*1000;}
+ if(item.pizzaHalf){const a=DATA.products.find(x=>x.id===item.flavor1Id),b=DATA.products.find(x=>x.id===item.flavor2Id);if(!a||!b)return 0;return Math.ceil(((a.price+b.price)/2+(item.edge?15000:5000))/1000)*1000;}
  let v=p.price+(item.pizzaEdge?10000:0)+(item.caseraFries?10000:0);
  const m=p.name.toLowerCase().includes('triple')?3:p.name.toLowerCase().includes('doble')?2:1;
  if(item.cheddar)v+=(extraPrice('Cheddar')*m);if(item.panceta)v+=(extraPrice('Panceta')*m);
@@ -216,13 +216,20 @@ function renderProducts(){
  }).join('');
  if(showCombos)productsHtml+=comboCard('55000','Combo Doble','55000','2 burgers dobles + 1 porción de papas + 1 gaseosa de 1 litro.')+comboCard('70000','Combo Doble Casera','70000','2 burgers dobles caseras + 1 porción de papas + 1 gaseosa de 1 litro.');
  $('products').innerHTML=productsHtml||(query?'<div class="empty">No encontramos productos que coincidan con “'+safe(query)+'” en esta categoría.</div>':'<div class="empty">No hay productos para mostrar en esta categoría.</div>');
- const pizzasAll=DATA.products.filter(p=>p.category.toLowerCase().includes('pizza'));
+ const normalizePizzaText=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+ const pizzasAll=DATA.products.filter(p=>{
+  const category=normalizePizzaText(p.category),name=normalizePizzaText(p.name);
+  return category.includes('pizza')&&!category.includes('borde')&&!name.includes('borde relleno');
+ }).filter((p,i,list)=>{
+  const name=normalizePizzaText(p.name);
+  return list.findIndex(other=>normalizePizzaText(other.name)===name)===i;
+ });
  const opts='<option value="">Elegir sabor...</option>'+pizzasAll.map(p=>'<option value="'+safe(p.id)+'">'+safe(p.name)+' · '+fmt(p.price)+'</option>').join('');
  ['singleFlavor','halfOne','halfTwo'].forEach(id=>$(id).innerHTML=opts);
  updatePizzaPrice();
 }
 function addProduct(id){const p=DATA.products.find(x=>x.id===id);if(!p)return;const opts=[...document.querySelectorAll('[data-opt][data-id="'+CSS.escape(id)+'"]')];const kidsChoice=document.querySelector('input[name="kidsCheese'+CSS.escape(id)+'"]:checked')?.value||'';if(isBurgerKidsClient(p)&&!kidsChoice){showMessage('Elegí Cheddar o Muzzarella para Burger Kids.',true);return;}const item={id,qty:1,kidsCheese:kidsChoice,cheddar:opts.some(x=>x.dataset.opt==='cheddar'&&x.checked),panceta:opts.some(x=>x.dataset.opt==='panceta'&&x.checked),picante:opts.some(x=>x.dataset.opt==='picante'&&x.checked),caseraFries:opts.some(x=>x.dataset.opt==='caseraFries'&&x.checked),pizzaEdge:false};const match=CART.find(x=>x.id===id&&!x.pizzaHalf&&x.kidsCheese===item.kidsCheese&&x.cheddar===item.cheddar&&x.panceta===item.panceta&&x.picante===item.picante&&x.caseraFries===item.caseraFries&&!x.pizzaEdge);if(match)match.qty++;else CART.push(item);renderCart();showMessage(p.name+' se agregó a tu pedido.');}
-function updatePizzaPrice(){if(!DATA)return;const a=DATA.products.find(p=>p.id===$('halfOne').value),b=DATA.products.find(p=>p.id===$('halfTwo').value);if(a&&b){const n=Math.ceil(((a.price+b.price)/2+5000+($('halfEdge').checked?10000:0))/1000)*1000;$('pizzaPrice').textContent='Precio final de mitad y mitad: '+fmt(n); }else{$('pizzaPrice').textContent='Elegí los dos sabores para calcular el precio final.';}}
+function updatePizzaPrice(){if(!DATA)return;const a=DATA.products.find(p=>p.id===$('halfOne').value),b=DATA.products.find(p=>p.id===$('halfTwo').value);if(a&&b){const n=Math.ceil(((a.price+b.price)/2+($('halfEdge').checked?15000:5000))/1000)*1000;$('pizzaPrice').textContent='Precio final de mitad y mitad: '+fmt(n); }else{$('pizzaPrice').textContent='Elegí los dos sabores para calcular el precio final.';}}
 function addSingle(){const p=DATA.products.find(x=>x.id===$('singleFlavor').value);if(!p){showMessage('Elegí el sabor de tu pizza.',true);return;}CART.push({id:p.id,qty:1,pizzaEdge:$('singleEdge').checked});renderCart();$('singleFlavor').value='';$('singleEdge').checked=false;showMessage('Pizza agregada a tu pedido.');}
 function addHalf(){const a=DATA.products.find(x=>x.id===$('halfOne').value),b=DATA.products.find(x=>x.id===$('halfTwo').value);if(!a||!b){showMessage('Elegí los dos sabores de la pizza mitad y mitad.',true);return;}CART.push({id:a.id,qty:1,pizzaHalf:true,flavor1Id:a.id,flavor2Id:b.id,edge:$('halfEdge').checked});renderCart();$('halfOne').value='';$('halfTwo').value='';$('halfEdge').checked=false;updatePizzaPrice();showMessage('Pizza mitad y mitad agregada.');}
 function renderCart(){let html='';CART.forEach((x,i)=>{const p=DATA.products.find(z=>z.id===x.id);let name=x.comboType?(x.comboType==='55000'?'Combo 2 burgers dobles + papas':'Combo 2 burgers dobles caseras + papas')+' + '+(DATA.products.find(z=>z.id===x.drinkId)?.name||'Gaseosa 1 litro'):x.pizzaHalf?'Pizza mitad y mitad: '+DATA.products.find(z=>z.id===x.flavor1Id).name+' / '+DATA.products.find(z=>z.id===x.flavor2Id).name:p.name+(x.pizzaEdge?' (borde relleno)':'')+(x.caseraFries?' + Papas':'');if(x.kidsCheese)name+=' ('+(x.kidsCheese==='cheddar'?'Cheddar':'Muzzarella')+')';if(x.cheddar)name+=' + Cheddar';if(x.panceta)name+=' + Panceta';if(x.picante)name+=' + Picante';html+='<div class="cartline"><div><div class="cartname">'+safe(name)+'</div><div class="cartmeta">'+fmt(priceOf(x))+' c/u</div><div class="cartactions"><button data-qty="-1" data-i="'+i+'">−</button><strong>'+x.qty+'</strong><button data-qty="1" data-i="'+i+'">+</button><button class="remove" data-remove="'+i+'">Quitar</button></div></div><strong>'+fmt(priceOf(x)*x.qty)+'</strong></div>';});$('cart').innerHTML=html||'<div class="empty">Todavía no agregaste productos.</div>';$('subtotal').textContent=fmt(total());$('total').textContent=fmt(total());$('stickyTotal').textContent=fmt(total())+' · '+CART.reduce((s,x)=>s+x.qty,0)+' productos';}
@@ -230,7 +237,7 @@ function updateDelivery(){const delivery=$('type').value==='Delivery';$('deliver
 function buildWhatsAppOrderMessage(data, result){
  const lines=[];
  lines.push('*NUEVO PEDIDO - MC BURGERS*');
- lines.push('Pedido: '+result.id);
+ lines.push('Pedido: '+(result&&result.id?result.id:'En registro en el POS'));
  lines.push('Cliente: '+data.customer);
  lines.push('WhatsApp: '+data.whatsapp);
  lines.push('Entrega: '+data.type);
@@ -246,7 +253,7 @@ function buildWhatsAppOrderMessage(data, result){
   lines.push(x.qty+' x '+name+' - '+fmt(unit*x.qty));
  });
  lines.push('');
- lines.push('*TOTAL DE PRODUCTOS: '+fmt(result.total)+'*');
+ lines.push('*TOTAL DE PRODUCTOS: '+fmt(result&&Number.isFinite(Number(result.total))?Number(result.total):total())+'*');
  if(data.notes)lines.push('Observaciones: '+data.notes);
  if(data.type==='Delivery'){
   lines.push('');
@@ -268,37 +275,64 @@ function finishOrderSuccess(data,r,waUrl){
 }
 let pendingOrderNonce='';
 let pendingOrderData=null;
-window.addEventListener('message',function(event){
-  const frame=document.getElementById('mcOrderTransport');
-  if(!frame || event.source!==frame.contentWindow || !event.data || event.data.channel!=='MC_BURGERS_ORDER' || event.data.nonce!==pendingOrderNonce)return;
-  const response=event.data;
-  if(!response.ok){
-    $('sendOrder').disabled=false;$('sendOrder').textContent='ENVIAR PEDIDO';
-    showMessage(response.error||'No se pudo registrar el pedido. Intentá nuevamente.',true);
-    pendingOrderNonce='';pendingOrderData=null;return;
+let waWindow=null;
+function pollOrderResult(nonce, startedAt){
+ const callback='mcOrderResult_'+Date.now()+'_'+Math.floor(Math.random()*100000);
+ const script=document.createElement('script');
+ let finished=false;
+ function cleanup(){if(script.parentNode)script.parentNode.removeChild(script);try{delete window[callback];}catch(e){window[callback]=undefined;}}
+ window[callback]=function(response){
+  if(finished)return;cleanup();
+  if(!response || response.nonce!==nonce || response.ready!==true){
+   if(Date.now()-startedAt>30000){failOrder('No recibimos respuesta del servidor. El pedido podría haberse registrado; revisá Pendientes antes de volver a enviarlo.');}
+   else setTimeout(()=>pollOrderResult(nonce,startedAt),700);
+   return;
   }
+  finished=true;
+  if(!response.ok){failOrder(response.error||'No se pudo registrar el pedido.');return;}
   const result=response.result;
-  const message=buildWhatsAppOrderMessage(pendingOrderData,result);
+  const data=pendingOrderData;
+  const message=buildWhatsAppOrderMessage(data,result);
   const waUrl='https://wa.me/595994574465?text='+encodeURIComponent(message);
-  finishOrderSuccess(pendingOrderData,result,waUrl);
+  finishOrderSuccess(data,result,waUrl);
   pendingOrderNonce='';pendingOrderData=null;
-  // Navegación en la misma pestaña: evita abrir about:blank y no depende de permisos de pop-up.
-  window.location.assign(waUrl);
-});
+  if(waWindow && !waWindow.closed){try{waWindow.location.href=waUrl;}catch(e){waWindow=null;}}
+  else showMessage('Tu pedido llegó al local. Tocá ABRIR WHATSAPP Y ENVIAR PEDIDO para completar el envío.',false);
+  waWindow=null;
+ };
+ script.onerror=function(){cleanup();if(Date.now()-startedAt>30000)failOrder('No pudimos consultar la confirmación. Revisá Pendientes antes de volver a enviar.');else setTimeout(()=>pollOrderResult(nonce,startedAt),900);};
+ script.src=MC_API_URL+'?api=orderResult&nonce='+encodeURIComponent(nonce)+'&callback='+encodeURIComponent(callback)+'&_='+Date.now();
+ document.head.appendChild(script);
+}
+function failOrder(message){
+ // No cerrar WhatsApp: el pedido puede haberse guardado aunque falle la consulta
+ // de confirmación. El cliente conserva el mensaje preparado para enviarlo al local.
+ waWindow=null;
+ $('sendOrder').disabled=false;$('sendOrder').textContent='ENVIAR PEDIDO';
+ showMessage(message,true);pendingOrderNonce='';pendingOrderData=null;
+}
 function sendOrder(){
  if(!CART.length){showMessage('Agregá al menos un producto antes de enviar.',true);return;}
  const data={items:CART.map(x=>({...x})),customer:$('customer').value.trim(),whatsapp:$('whatsapp').value.trim(),type:$('type').value,location:'',reference:'',paymentMethod:$('paymentMethod').value,notes:$('notes').value.trim()};
  if(!data.customer||!data.whatsapp){showMessage('Completá tu nombre y WhatsApp.',true);return;}
  if(pendingOrderNonce){showMessage('Tu pedido ya se está enviando. Esperá un momento.',true);return;}
- // El pedido se guarda primero; al recibir confirmación se navega a WhatsApp en esta misma pestaña.
  $('sendOrder').disabled=true;$('sendOrder').textContent='ENVIANDO...';
+ // Abrir directamente WhatsApp dentro del gesto del usuario. Algunos navegadores
+ // móviles bloquean la redirección posterior de una pestaña about:blank.
+ const draftMessage=buildWhatsAppOrderMessage(data,{id:'En registro en el POS',total:total()});
+ const draftUrl='https://wa.me/595994574465?text='+encodeURIComponent(draftMessage);
+ waWindow=window.open(draftUrl,'_blank');
  pendingOrderNonce='mc_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2);
  pendingOrderData=data;
  const form=document.createElement('form');form.method='POST';form.action=MC_API_URL;form.target='mcOrderTransport';form.enctype='application/x-www-form-urlencoded';form.style.display='none';
  const payload=document.createElement('input');payload.type='hidden';payload.name='payload';payload.value=JSON.stringify({data:data,nonce:pendingOrderNonce});form.appendChild(payload);
  document.body.appendChild(form);form.submit();form.remove();
- // Avoid a permanently disabled button if the remote endpoint never responds.
- setTimeout(function(){if(pendingOrderNonce){$('sendOrder').disabled=false;$('sendOrder').textContent='ENVIAR PEDIDO';showMessage('No recibimos respuesta del servidor. Revisá tu conexión e intentá nuevamente.',true);pendingOrderNonce='';pendingOrderData=null;}},30000);
+
+ // WhatsApp ya fue abierto directamente durante el toque del botón.
+ // Si el navegador bloqueó la pestaña, el enlace de respaldo estará disponible
+ // en la confirmación del pedido cuando el servidor responda.
+ const nonce=pendingOrderNonce;const pollStartedAt=Date.now();setTimeout(()=>{if(pendingOrderNonce===nonce)pollOrderResult(nonce,pollStartedAt);},500);
+ setTimeout(function(){if(pendingOrderNonce===nonce)failOrder('No recibimos confirmación del servidor. Revisá Pendientes antes de volver a enviar el pedido.');},32000);
 }
 const MC_API_URL='https://script.google.com/macros/s/AKfycbwAeDMhTHaiPWBKWeIeWmh0D9-FAKhvoDrsZ8rP5HPldMW5GcKhPMtWCIReblSnHoh94A/exec';
 function init(){
