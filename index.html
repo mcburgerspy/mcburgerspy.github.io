@@ -192,6 +192,54 @@ function isOneLiterSoda(p){const name=String(p.name||'').toLowerCase().normalize
 function comboDrinkOptions(type){const drinks=DATA.products.filter(isOneLiterSoda);if(!drinks.length)return '<div class=\"combo-warning\">No encontramos gaseosas de 1 litro en el catálogo. Revisá que estén cargadas con “1 litro” o “1L” en el nombre.</div>';return '<div class=\"combo-drinks\">'+drinks.map((p,i)=>'<label class=\"combo-drink\"><input type=\"radio\" name=\"comboDrink'+type+'\" value=\"'+safe(p.id)+'\" '+''+'><span>'+safe(p.name)+'</span></label>').join('')+'</div>';}
 function comboCard(type,title,price,description){return '<article class=\"combo-product\"><div class=\"tag\">COMBOS MC BURGERS</div><h3>'+title+'</h3><div class=\"combo-price\">'+fmt(price)+'</div><div class=\"combo-desc\">'+description+'</div><strong style=\"font-size:13px\">Elegí una gaseosa descartable de 1 litro:</strong>'+comboDrinkOptions(type)+'<button class=\"primary\" data-add-combo=\"'+type+'\" '+(DATA.products.some(isOneLiterSoda)?'':'disabled')+'>AGREGAR COMBO</button></article>';}
 function addCombo(type){const drinkId=document.querySelector('input[name=\"comboDrink'+type+'\"]:checked')?.value;const drink=DATA.products.find(p=>p.id===drinkId&&isOneLiterSoda(p));if(!drink){showMessage('Elegí una gaseosa descartable de 1 litro.',true);return;}const item={id:drink.id,qty:1,comboType:String(type),drinkId:drink.id};const match=CART.find(x=>x.comboType===item.comboType&&x.drinkId===item.drinkId);if(match)match.qty++;else CART.push(item);renderCart();showMessage('Combo agregado con '+drink.name+'.');}
+function beverageId(p){return String(p&&p.id||'').trim().toUpperCase();}
+function displayBeverageName(p){return String(p.name||'').replace(/\s*(?:250|269|355|500|1000|1\s*L|1L|1\s*litro|1,5\s*L|1\.5\s*L|1,5L|2\s*L|2L)(?:\s*(?:ml|ML|descartable|desechable))?\s*/gi,' ').replace(/\s+/g,' ').trim();}
+function beverageGroupHtml(title, ids, query){
+ const q=normalizeCategoryText(query||'');
+ let items=DATA.products.filter(p=>ids.includes(beverageId(p)));
+ if(q && !['BEB031','BEB032'].includes(ids[0]))items=items.filter(p=>normalizeCategoryText(p.name).includes(q)||normalizeCategoryText(title).includes(q));
+ if(q && ['BEB031','BEB032'].includes(ids[0]) && !('durazno manzana naranja del valle '+normalizeCategoryText(title)).includes(q))items=[];
+ if(!items.length)return '';
+ const price=items[0].price;
+ if(ids[0]==='BEB031'||ids[0]==='BEB032')return '<article class="product beverage-group"><div class="tag">JUGOS</div><h3>'+safe(title)+'</h3><div class="price">'+fmt(price)+'</div><select id="bevFlavor_'+ids[0]+'" class="beverage-select"><option value="">Elegir sabor...</option><option>Durazno</option><option>Manzana</option><option>Naranja</option></select><button class="primary" data-add-beverage="'+ids[0]+'">AGREGAR</button></article>';
+ const selectId='bev_'+ids[0];
+ const variablePrice=ids[0]==='BEB033'||ids[0]==='BEB036';
+ const priceLabel=variablePrice?'Elegí tu opción':fmt(price);
+ const opts='<option value="">Elegir sabor...</option>'+items.map(p=>'<option value="'+safe(p.id)+'">'+safe(ids[0]==='BEB036'?p.name:displayBeverageName(p))+(variablePrice?' · '+fmt(p.price):'')+'</option>').join('');
+ return '<article class="product beverage-group"><div class="tag">BEBIDAS</div><h3>'+safe(title)+'</h3><div class="price">'+priceLabel+'</div><select id="'+selectId+'" class="beverage-select">'+opts+'</select><button class="primary" data-add-beverage="'+selectId+'">AGREGAR</button></article>';
+}
+function beverageSingleHtml(p){return '<article class="product beverage-group"><div class="tag">BEBIDAS</div><h3>'+safe(p.name)+'</h3><div class="price">'+fmt(p.price)+'</div><button class="primary" data-add="'+safe(p.id)+'">AGREGAR</button></article>';}
+function renderBeverageProducts(query){
+ const idSet=new Set(DATA.products.map(beverageId));
+ let html='';
+ html+=beverageGroupHtml('Gaseosas 250 ml',['BEB001','BEB002','BEB003','BEB004','BEB005'],query);
+ html+=beverageGroupHtml('Gaseosas 500 ml',['BEB006','BEB007','BEB008','BEB009'],query);
+ if(idSet.has('BEB010')&&(!query||normalizeCategoryText(DATA.products.find(p=>beverageId(p)==='BEB010').name).includes(normalizeCategoryText(query))))html+=beverageSingleHtml(DATA.products.find(p=>beverageId(p)==='BEB010'));
+ html+=beverageGroupHtml('Gaseosas 1 L descartable',['BEB021','BEB022','BEB023','BEB024','BEB025'],query);
+ html+=beverageGroupHtml('Gaseosas 1,5 L',['BEB016','BEB017','BEB018','BEB019','BEB020'],query);
+ html+=beverageGroupHtml('Gaseosas 2 L',['BEB026','BEB027','BEB028','BEB029','BEB030'],query);
+ html+=beverageGroupHtml('Del Valle 200 ml',['BEB031'],query);
+ html+=beverageGroupHtml('Del Valle 1 L',['BEB032'],query);
+ html+=beverageGroupHtml('Agua',['BEB033','BEB034'],query);
+ html+=beverageGroupHtml('Bebidas alcohólicas',['BEB036','BEB037','BEB038','BEB039','BEB040'],query);
+ return html;
+}
+function addBeverage(key){
+ let p=null,flavor='';
+ if(key==='BEB031'||key==='BEB032'){
+  p=DATA.products.find(x=>beverageId(x)===key);
+  const flavorSelect=$('bevFlavor_'+key);flavor=flavorSelect?flavorSelect.value:'';
+  if(!flavor){showMessage('Elegí el sabor del jugo Del Valle.',true);return;}
+ }else{
+  const select=$(key);p=select&&DATA.products.find(x=>x.id===select.value);
+  if(!p){showMessage('Elegí una bebida.',true);return;}
+ }
+ if(!p){showMessage('No encontramos esa bebida en el catálogo.',true);return;}
+ const item={id:p.id,qty:1,flavor:flavor};
+ const match=CART.find(x=>x.id===item.id&&x.flavor===item.flavor&&!x.comboType);
+ if(match)match.qty++;else CART.push(item);
+ renderCart();showMessage(p.name+(flavor?' ('+flavor+')':'')+' se agregó a tu pedido.');
+}
 function renderProducts(){
  const query=normalizeCategoryText($('productSearch')&&$('productSearch').value||'');
  const visible=DATA.products.filter(p=>{
@@ -203,9 +251,12 @@ function renderProducts(){
  const pizzas=(ACTIVE==='Todas'||ACTIVE==='Pizzas')&&(!query||visible.some(p=>categoryGroup(p.category,p.name)==='Pizzas'));
  $('pizzaBuilder').classList.toggle('hidden',!pizzas);
  const list=visible.filter(p=>categoryGroup(p.category,p.name)!=='Pizzas');
+ const drinkIds=new Set(['BEB001','BEB002','BEB003','BEB004','BEB005','BEB006','BEB007','BEB008','BEB009','BEB010','BEB016','BEB017','BEB018','BEB019','BEB020','BEB021','BEB022','BEB023','BEB024','BEB025','BEB026','BEB027','BEB028','BEB029','BEB030','BEB031','BEB032','BEB033','BEB034','BEB036','BEB037','BEB038','BEB039','BEB040']);
+ const isGroupedDrink=p=>drinkIds.has(beverageId(p))||/^BEB0(1[1-5]|35)$/.test(beverageId(p));
+ const normalList=list.filter(p=>!isGroupedDrink(p));
  const showCombos=(ACTIVE==='Todas'||ACTIVE==='Combos')&&(!query||'combos combo doble casera'.includes(query));
  $('products').classList.remove('loading');
- let productsHtml=list.map(p=>{
+ let productsHtml=normalList.map(p=>{
   const isCasera=p.category.toLowerCase().includes('casera')&&(p.category.toLowerCase().includes('burger')||p.category.toLowerCase().includes('hamburg'));
   const m=p.name.toLowerCase().includes('triple')?3:p.name.toLowerCase().includes('doble')?2:1;
   let options='';
@@ -214,16 +265,14 @@ function renderProducts(){
   if(isCasera)options+='<label class="checkrow"><input type="checkbox" data-opt="caseraFries" data-id="'+safe(p.id)+'"> Agregar papas + '+fmt(10000)+'</label>';
   return '<article class="product"><div class="tag">'+safe(p.category)+'</div><h3>'+safe(p.name)+'</h3><div class="price">'+fmt(p.price)+'</div>'+options+'<button class="primary" data-add="'+safe(p.id)+'">AGREGAR</button></article>';
  }).join('');
+ if(ACTIVE==='Bebidas'||ACTIVE==='Todas'){
+  const beverageHtml=renderBeverageProducts(query);
+  productsHtml+=beverageHtml;
+ }
  if(showCombos)productsHtml+=comboCard('55000','Combo Doble','55000','2 burgers dobles + 1 porción de papas + 1 gaseosa de 1 litro.')+comboCard('70000','Combo Doble Casera','70000','2 burgers dobles caseras + 1 porción de papas + 1 gaseosa de 1 litro.');
  $('products').innerHTML=productsHtml||(query?'<div class="empty">No encontramos productos que coincidan con “'+safe(query)+'” en esta categoría.</div>':'<div class="empty">No hay productos para mostrar en esta categoría.</div>');
  const normalizePizzaText=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
- const pizzasAll=DATA.products.filter(p=>{
-  const category=normalizePizzaText(p.category),name=normalizePizzaText(p.name);
-  return category.includes('pizza')&&!category.includes('borde')&&!name.includes('borde relleno');
- }).filter((p,i,list)=>{
-  const name=normalizePizzaText(p.name);
-  return list.findIndex(other=>normalizePizzaText(other.name)===name)===i;
- });
+ const pizzasAll=DATA.products.filter(p=>{const category=normalizePizzaText(p.category),name=normalizePizzaText(p.name);return category.includes('pizza')&&!category.includes('borde')&&!name.includes('borde relleno');}).filter((p,i,list)=>{const name=normalizePizzaText(p.name);return list.findIndex(other=>normalizePizzaText(other.name)===name)===i;});
  const opts='<option value="">Elegir sabor...</option>'+pizzasAll.map(p=>'<option value="'+safe(p.id)+'">'+safe(p.name)+' · '+fmt(p.price)+'</option>').join('');
  ['singleFlavor','halfOne','halfTwo'].forEach(id=>$(id).innerHTML=opts);
  updatePizzaPrice();
@@ -232,7 +281,7 @@ function addProduct(id){const p=DATA.products.find(x=>x.id===id);if(!p)return;co
 function updatePizzaPrice(){if(!DATA)return;const a=DATA.products.find(p=>p.id===$('halfOne').value),b=DATA.products.find(p=>p.id===$('halfTwo').value);if(a&&b){const n=Math.ceil(((a.price+b.price)/2+($('halfEdge').checked?15000:5000))/1000)*1000;$('pizzaPrice').textContent='Precio final de mitad y mitad: '+fmt(n); }else{$('pizzaPrice').textContent='Elegí los dos sabores para calcular el precio final.';}}
 function addSingle(){const p=DATA.products.find(x=>x.id===$('singleFlavor').value);if(!p){showMessage('Elegí el sabor de tu pizza.',true);return;}CART.push({id:p.id,qty:1,pizzaEdge:$('singleEdge').checked});renderCart();$('singleFlavor').value='';$('singleEdge').checked=false;showMessage('Pizza agregada a tu pedido.');}
 function addHalf(){const a=DATA.products.find(x=>x.id===$('halfOne').value),b=DATA.products.find(x=>x.id===$('halfTwo').value);if(!a||!b){showMessage('Elegí los dos sabores de la pizza mitad y mitad.',true);return;}CART.push({id:a.id,qty:1,pizzaHalf:true,flavor1Id:a.id,flavor2Id:b.id,edge:$('halfEdge').checked});renderCart();$('halfOne').value='';$('halfTwo').value='';$('halfEdge').checked=false;updatePizzaPrice();showMessage('Pizza mitad y mitad agregada.');}
-function renderCart(){let html='';CART.forEach((x,i)=>{const p=DATA.products.find(z=>z.id===x.id);let name=x.comboType?(x.comboType==='55000'?'Combo 2 burgers dobles + papas':'Combo 2 burgers dobles caseras + papas')+' + '+(DATA.products.find(z=>z.id===x.drinkId)?.name||'Gaseosa 1 litro'):x.pizzaHalf?'Pizza mitad y mitad: '+DATA.products.find(z=>z.id===x.flavor1Id).name+' / '+DATA.products.find(z=>z.id===x.flavor2Id).name:p.name+(x.pizzaEdge?' (borde relleno)':'')+(x.caseraFries?' + Papas':'');if(x.kidsCheese)name+=' ('+(x.kidsCheese==='cheddar'?'Cheddar':x.kidsCheese==='muzzarella'?'Muzzarella':'Sin queso')+')';if(x.cheddar)name+=' + Cheddar';if(x.panceta)name+=' + Panceta';if(x.picante)name+=' + Picante';html+='<div class="cartline"><div><div class="cartname">'+safe(name)+'</div><div class="cartmeta">'+fmt(priceOf(x))+' c/u</div><div class="cartactions"><button data-qty="-1" data-i="'+i+'">−</button><strong>'+x.qty+'</strong><button data-qty="1" data-i="'+i+'">+</button><button class="remove" data-remove="'+i+'">Quitar</button></div></div><strong>'+fmt(priceOf(x)*x.qty)+'</strong></div>';});$('cart').innerHTML=html||'<div class="empty">Todavía no agregaste productos.</div>';$('subtotal').textContent=fmt(total());$('total').textContent=fmt(total());$('stickyTotal').textContent=fmt(total())+' · '+CART.reduce((s,x)=>s+x.qty,0)+' productos';}
+function renderCart(){let html='';CART.forEach((x,i)=>{const p=DATA.products.find(z=>z.id===x.id);let name=x.comboType?(x.comboType==='55000'?'Combo 2 burgers dobles + papas':'Combo 2 burgers dobles caseras + papas')+' + '+(DATA.products.find(z=>z.id===x.drinkId)?.name||'Gaseosa 1 litro'):x.pizzaHalf?'Pizza mitad y mitad: '+DATA.products.find(z=>z.id===x.flavor1Id).name+' / '+DATA.products.find(z=>z.id===x.flavor2Id).name:p.name+(x.pizzaEdge?' (borde relleno)':'')+(x.caseraFries?' + Papas':'');if(x.flavor)name+=' ('+x.flavor+')';if(x.kidsCheese)name+=' ('+(x.kidsCheese==='cheddar'?'Cheddar':x.kidsCheese==='muzzarella'?'Muzzarella':'Sin queso')+')';if(x.cheddar)name+=' + Cheddar';if(x.panceta)name+=' + Panceta';if(x.picante)name+=' + Picante';html+='<div class="cartline"><div><div class="cartname">'+safe(name)+'</div><div class="cartmeta">'+fmt(priceOf(x))+' c/u</div><div class="cartactions"><button data-qty="-1" data-i="'+i+'">−</button><strong>'+x.qty+'</strong><button data-qty="1" data-i="'+i+'">+</button><button class="remove" data-remove="'+i+'">Quitar</button></div></div><strong>'+fmt(priceOf(x)*x.qty)+'</strong></div>';});$('cart').innerHTML=html||'<div class="empty">Todavía no agregaste productos.</div>';$('subtotal').textContent=fmt(total());$('total').textContent=fmt(total());$('stickyTotal').textContent=fmt(total())+' · '+CART.reduce((s,x)=>s+x.qty,0)+' productos';}
 function updateDelivery(){const delivery=$('type').value==='Delivery';$('deliveryHint').style.display=delivery?'block':'none';}
 function buildWhatsAppOrderMessage(data, result){
  const lines=[];
@@ -242,35 +291,41 @@ function buildWhatsAppOrderMessage(data, result){
  lines.push('WhatsApp: '+data.whatsapp);
  lines.push('Entrega: '+data.type);
  lines.push('Forma de pago: '+data.paymentMethod);
- lines.push('');
- lines.push('*DETALLE DEL PEDIDO*');
+ lines.push('');lines.push('*DETALLE DEL PEDIDO*');
  data.items.forEach(x=>{
   const p=DATA.products.find(z=>z.id===x.id);
   let name=x.comboType?(x.comboType==='55000'?'Combo 2 burgers dobles + papas':'Combo 2 burgers dobles caseras + papas')+' + '+(DATA.products.find(z=>z.id===x.drinkId)?.name||'Gaseosa 1 litro'):x.pizzaHalf?'Pizza mitad y mitad: '+(DATA.products.find(z=>z.id===x.flavor1Id)?.name||'')+' / '+(DATA.products.find(z=>z.id===x.flavor2Id)?.name||''):((p&&p.name)||'Producto')+(x.pizzaEdge?' (borde relleno)':'')+(x.caseraFries?' + Papas':'');
+  if(x.flavor)name+=' ('+x.flavor+')';
   if(x.kidsCheese)name+=' ('+(x.kidsCheese==='cheddar'?'Cheddar':x.kidsCheese==='muzzarella'?'Muzzarella':'Sin queso')+')';
-  if(x.cheddar)name+=' + Cheddar'; if(x.panceta)name+=' + Panceta'; if(x.picante)name+=' + Picante';
-  const unit=priceOf(x);
-  lines.push(x.qty+' x '+name+' - '+fmt(unit*x.qty));
+  if(x.cheddar)name+=' + Cheddar';if(x.panceta)name+=' + Panceta';if(x.picante)name+=' + Picante';
+  lines.push(x.qty+' x '+name+' - '+fmt(priceOf(x)*x.qty));
  });
- lines.push('');
- lines.push('*TOTAL DE PRODUCTOS: '+fmt(result&&Number.isFinite(Number(result.total))?Number(result.total):total())+'*');
+ lines.push('');lines.push('*TOTAL DE PRODUCTOS: '+fmt(result&&Number.isFinite(Number(result.total))?Number(result.total):total())+'*');
  if(data.notes)lines.push('Observaciones: '+data.notes);
  if(data.type==='Delivery'){
-  lines.push('');
-  lines.push('📍 *Por favor, enviá tu ubicación actual por este WhatsApp para confirmar el costo del delivery.*');
-  lines.push('El costo del envío se confirma por separado.');
+  lines.push('');lines.push('📍 *Por favor, enviá tu ubicación actual por este WhatsApp para confirmar el costo del delivery.*');
  }
  if(data.paymentMethod==='Transferencia'){
-  lines.push(''); lines.push('El local te enviará los datos para realizar la transferencia.');
- } else if(data.paymentMethod==='QR'){
-  lines.push(''); lines.push('El local te enviará la imagen del QR para realizar el pago.');
+  lines.push('');lines.push('*DATOS PARA TRANSFERENCIA*');lines.push('Banco: Continental');lines.push('Alias: 0994574465');lines.push('Titular: Juan Manuel Chilupa Espinola');
+  if(data.type==='Delivery')lines.push('Una vez confirmado el costo del delivery, te enviaremos el importe total a transferir, incluido el envío.');
+  else lines.push('Una vez realizada la transferencia, por favor enviá el comprobante por este WhatsApp.');
+ }else if(data.paymentMethod==='QR'){
+  lines.push('');
+  if(data.type==='Delivery')lines.push('Una vez confirmado el costo del delivery, te enviaremos nuestro código QR para realizar el pago del importe total, incluido el envío.');
+  else lines.push('Te enviaremos nuestro código QR por este WhatsApp para realizar el pago.');
+ }else if(data.paymentMethod==='Efectivo'){
+  lines.push('');lines.push(data.type==='Delivery'?'Abonás en efectivo al recibir tu pedido.':data.type==='Retiro'?'Abonás en efectivo al retirar tu pedido.':'Abonás en efectivo en el local.');
+ }else if(data.paymentMethod==='Tarjeta'){
+  lines.push('');lines.push(data.type==='Delivery'?'Podés abonar con tarjeta al recibir tu pedido, sujeto a disponibilidad del POS.':data.type==='Retiro'?'Podés abonar con tarjeta al retirar tu pedido, sujeto a disponibilidad del POS.':'Podés abonar con tarjeta en el local, sujeto a disponibilidad del POS.');
+ }else if(data.paymentMethod==='Al retirar / recibir'){
+  lines.push('');lines.push(data.type==='Delivery'?'Abonás al recibir tu pedido.':data.type==='Retiro'?'Abonás al retirar tu pedido.':'Abonás en el local.');
  }
- lines.push(''); lines.push('¡Gracias por elegir MC BURGERS!');
+ lines.push('');lines.push('¡Gracias por elegir MC BURGERS!');
  return lines.join('\n');
 }
 function finishOrderSuccess(data,r,waUrl){
   CART=[];renderCart();
-  $('checkout').innerHTML='<div class="success"><div style="font-size:42px">🎉</div><h2>¡Pedido registrado!</h2><p>Tu pedido ya llegó a MC BURGERS POS.</p><div class="orderid">Pedido: '+safe(r.id)+'</div><p><strong>Total de productos: '+fmt(r.total)+'</strong></p>'+(data.type==='Delivery'?'<div class="notice"><strong>📍 Importante: enviá tu ubicación actual por WhatsApp.</strong><br>El local confirmará el costo del delivery.</div>':'')+(data.paymentMethod==='Transferencia'?'<p>Te enviaremos los datos para la transferencia por WhatsApp.</p>':data.paymentMethod==='QR'?'<p>Te enviaremos el QR por WhatsApp.</p>':'')+'<p class="hint">Se abrirá WhatsApp para que confirmes el envío del pedido al local tocando ENVIAR.</p><a class="primary" style="display:block;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="'+waUrl+'">ABRIR WHATSAPP Y ENVIAR PEDIDO</a><button class="dark" onclick="location.reload()">HACER OTRO PEDIDO</button></div>';
+  $('checkout').innerHTML='<div class="success"><div style="font-size:42px">🎉</div><h2>¡Pedido registrado!</h2><p>Tu pedido ya llegó a MC BURGERS POS.</p><div class="orderid">Pedido: '+safe(r.id)+'</div><p><strong>Total de productos: '+fmt(r.total)+'</strong></p>'+(data.type==='Delivery'?'<div class="notice"><strong>📍 Importante: enviá tu ubicación actual por WhatsApp.</strong><br>El local confirmará el costo del delivery.</div>':'')+(data.paymentMethod==='Transferencia'?'<p>Encontrarás los datos de transferencia en el mensaje de WhatsApp.</p>':data.paymentMethod==='QR'?'<p>Te enviaremos el QR por WhatsApp.</p>':data.paymentMethod==='Efectivo'?'<p>Podés abonar en efectivo al recibir o retirar tu pedido.</p>':data.paymentMethod==='Tarjeta'?'<p>El pago con tarjeta está sujeto a disponibilidad del POS.</p>':'')+'<p class="hint">Se abrirá WhatsApp para que confirmes el envío del pedido al local tocando ENVIAR.</p><a class="primary" style="display:block;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="'+waUrl+'">ABRIR WHATSAPP Y ENVIAR PEDIDO</a><button class="dark" onclick="location.reload()">HACER OTRO PEDIDO</button></div>';
   document.querySelector('.sticky').classList.add('hidden');window.scrollTo({top:0,behavior:'smooth'});
 }
 let pendingOrderNonce='';
@@ -345,7 +400,7 @@ function init(){
  script.src=MC_API_URL+'?api=catalog&callback='+encodeURIComponent(callback)+'&_='+Date.now();document.head.appendChild(script);
 }
 $('productSearch').addEventListener('input',renderProducts);
-document.addEventListener('click',e=>{const cat=e.target.closest('[data-cat]');if(cat){ACTIVE=cat.dataset.cat;renderCategories();renderProducts();return;}const combo=e.target.closest('[data-add-combo]');if(combo){addCombo(combo.dataset.addCombo);return;}const add=e.target.closest('[data-add]');if(add){addProduct(add.dataset.add);return;}const qty=e.target.closest('[data-qty]');if(qty){const x=CART[Number(qty.dataset.i)];if(x){x.qty=Math.max(1,x.qty+Number(qty.dataset.qty));renderCart();}return;}const rem=e.target.closest('[data-remove]');if(rem){CART.splice(Number(rem.dataset.remove),1);renderCart();}});
+document.addEventListener('click',e=>{const cat=e.target.closest('[data-cat]');if(cat){ACTIVE=cat.dataset.cat;renderCategories();renderProducts();return;}const combo=e.target.closest('[data-add-combo]');if(combo){addCombo(combo.dataset.addCombo);return;}const beverage=e.target.closest('[data-add-beverage]');if(beverage){addBeverage(beverage.dataset.addBeverage);return;}const add=e.target.closest('[data-add]');if(add){addProduct(add.dataset.add);return;}const qty=e.target.closest('[data-qty]');if(qty){const x=CART[Number(qty.dataset.i)];if(x){x.qty=Math.max(1,x.qty+Number(qty.dataset.qty));renderCart();}return;}const rem=e.target.closest('[data-remove]');if(rem){CART.splice(Number(rem.dataset.remove),1);renderCart();}});
 $('halfOne').addEventListener('change',updatePizzaPrice);$('halfTwo').addEventListener('change',updatePizzaPrice);$('halfEdge').addEventListener('change',updatePizzaPrice);$('addSingle').addEventListener('click',addSingle);$('addHalf').addEventListener('click',addHalf);$('type').addEventListener('change',updateDelivery);$('sendOrder').addEventListener('click',sendOrder);$('goCart').addEventListener('click',()=>$('cartSection').scrollIntoView({behavior:'smooth'}));init();
 </script>
 </body>
